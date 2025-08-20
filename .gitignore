@@ -1,0 +1,25 @@
+# Go
+/build
+/bin
+/tmp
+*.test
+*.out
+coverage.*
+
+__debug_bin*
+*.exe
+Debug/
+Release/
+
+# Modules & cache
+vendor/
+**/node_modules
+
+# IDE
+.vscode/
+.idea/
+
+# Runtime & local env
+app.db
+data/
+.env

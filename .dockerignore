@@ -1,0 +1,20 @@
+# Go
+/build
+/bin
+/tmp
+*.test
+*.out
+coverage.*
+
+# Mod ve cache
+vendor/
+**/node_modules
+
+# IDE
+.vscode/
+.idea/
+
+# Runtime
+app.db
+data/
+.env

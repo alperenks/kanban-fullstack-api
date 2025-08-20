@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    image: kanban-app:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - DB_DSN=file:/data/app.db?cache=shared&_busy_timeout=10000
+    volumes:
+      - app_data:/data
+    restart: unless-stopped
+
+volumes:
+  app_data:

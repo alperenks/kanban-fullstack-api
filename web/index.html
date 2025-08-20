@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kanban</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#111827; --muted:#9ca3af; --card:#1f2937; --accent:#2563eb; --danger:#ef4444; --border:#1f2937; }
+    html,body { height:100%; margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto; background:var(--bg); color:#e5e7eb; }
+
+    /* Header */
+    header {
+      position:sticky; top:0; z-index:30;
+      padding:12px 16px; border-bottom:1px solid var(--border);
+      display:flex; align-items:center; gap:10px;
+      background:linear-gradient(180deg, rgba(17,24,39,0.85), rgba(17,24,39,0.6));
+      backdrop-filter: blur(6px);
+    }
+    .iconbtn {
+      min-width:36px; height:36px; padding:0 12px;
+      border-radius:10px; display:flex; align-items:center; justify-content:center;
+      background:#0b1220; border:1px solid #273142; color:#cbd5e1; cursor:pointer;
+      font-weight:600;
+    }
+    .iconbtn:hover { background:#121a2b; }
+    .iconbtn.primary { background:var(--accent); border-color:transparent; color:#fff; }
+    .iconbtn.primary:hover { filter:brightness(1.08); }
+    header h1 { margin:0; font-size:18px; color:#fff; flex:1; }
+
+    /* Board grid */
+    .board { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; padding:16px; height: calc(100% - 64px); }
+    .column { background:var(--panel); border-radius:12px; display:flex; flex-direction:column; min-height:200px; }
+    .column header { padding:12px 14px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .column header .name { font-weight:600; }
+    .column header .count { font-size:12px; color:var(--muted); }
+    .column .list { padding:12px; gap:8px; display:flex; flex-direction:column; flex:1; overflow:auto; }
+
+    .card { position:relative; background:var(--card); border:1px solid #374151; border-radius:10px; padding:10px 12px; cursor:grab; }
+    .card.dragging { opacity:0.5; }
+    .card .title { padding-right:28px; display:block; }
+    .card .desc { margin-top:6px; font-size:13px; color:var(--muted); line-height:1.35; white-space:pre-wrap; display:none; }
+    .card .delete { position:absolute; right:6px; top:6px; border:0; background:transparent; color:#94a3b8; font-size:16px; cursor:pointer; }
+    .card .delete:hover { color:var(--danger); }
+
+    .drop-hover { outline:2px dashed var(--accent); outline-offset:2px; }
+    .muted { color:var(--muted); font-size:12px; }
+
+    /* Drawer (animated) */
+    .drawer-wrap {
+      position:fixed; inset:0; z-index:40;
+      opacity:0; pointer-events:none; transition:opacity .25s ease;
+    }
+    .drawer-wrap.open { opacity:1; pointer-events:auto; }
+    .drawer-backdrop {
+      position:absolute; inset:0; background:rgba(0,0,0,.45);
+      opacity:0; transition:opacity .25s ease;
+    }
+    .drawer-wrap.open .drawer-backdrop { opacity:1; }
+    .drawer {
+      position:absolute; left:0; top:0; height:100%; width:320px;
+      background:#0b1220; border-right:1px solid #273142;
+      transform:translateX(-100%); transition:transform .35s cubic-bezier(.22,1,.36,1);
+    }
+    .drawer.open { transform:translateX(0); }
+    .drawer header { display:flex; align-items:center; justify-content:space-between; padding:14px 14px; border-bottom:1px solid #1d273a; }
+    .drawer .title { font-weight:600; }
+    .drawer .content { padding:12px; display:flex; flex-direction:column; gap:10px; }
+    .drawer .list { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+    .board-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid #243047; background:#101a2c; border-radius:10px; cursor:pointer; }
+    .board-item:hover { background:#132039; }
+    .board-item.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+    .btn { background:#374151; color:#e5e7eb; border:0; padding:9px 14px; border-radius:8px; cursor:pointer; }
+    .btn:hover { background:#4b5563; }
+    .btn.primary { background:var(--accent); color:white; }
+    .btn.primary:hover { filter:brightness(1.08); }
+
+    /* Modal (Task & Board) */
+    .modal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:50; }
+    .modal.open { display:flex; }
+    .dialog { width:min(520px,92vw); background:#111827; border:1px solid #374151; border-radius:14px; padding:16px; }
+    .dialog h2 { margin:0 0 12px 0; font-size:18px; }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .field label { font-size:13px; color:#cbd5e1; }
+    .field input, .field textarea { background:#0b1220; border:1px solid #374151; color:#e5e7eb; border-radius:8px; padding:10px 12px; font:inherit; }
+    .field textarea { min-height:96px; resize:vertical; }
+    .actions { display:flex; gap:8px; justify-content:flex-end; padding-top:8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="btnMenu" class="iconbtn" title="Board menüsü">☰</button>
+    <h1 id="boardTitle">Kanban</h1>
+    <!-- + butonu header'da -->
+    <button id="btnAddHeader" class="iconbtn primary" title="Yeni görev">＋</button>
+  </header>
+
+  <main id="board" class="board" aria-live="polite"></main>
+
+  <!-- Drawer -->
+  <div id="drawerWrap" class="drawer-wrap" aria-hidden="true">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+    <aside id="drawer" class="drawer" role="dialog" aria-label="Board menüsü">
+      <header>
+        <span class="title">Board'larım</span>
+        <button id="btnCloseDrawer" class="iconbtn" title="Kapat">✕</button>
+      </header>
+      <div class="content">
+        <button id="btnNewBoard" class="btn primary">＋ Yeni Board</button>
+        <div id="boardsList" class="list"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Yeni Görev -->
+  <div id="addModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+    <div class="dialog">
+      <h2 id="addTitle">Yeni Görev</h2>
+      <div class="field">
+        <label for="taskTitle">Başlık <span class="muted">(zorunlu)</span></label>
+        <input id="taskTitle" type="text" placeholder="Örn: API sözleşmesini gözden geçir" required />
+      </div>
+      <div class="field">
+        <label for="taskDesc">Açıklama</label>
+        <textarea id="taskDesc" placeholder="Detayları yazabilirsin (opsiyonel)"></textarea>
+      </div>
+      <div class="actions">
+        <button id="btnCancel" class="btn">İptal</button>
+        <button id="btnCreate" class="btn primary">Ekle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Yeni Board -->
+  <div id="boardModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="boardTitleModal">
+    <div class="dialog">
+      <h2 id="boardTitleModal">Yeni Board</h2>
+      <div class="field">
+        <label for="boardName">Board adı</label>
+        <input id="boardName" type="text" placeholder="Örn: Sprint 38" required />
+      </div>
+      <div class="actions">
+        <button id="btnBoardCancel" class="btn">İptal</button>
+        <button id="btnBoardCreate" class="btn primary">Oluştur</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
